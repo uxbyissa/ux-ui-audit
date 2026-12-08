@@ -130,7 +130,60 @@
       color: acc,
       certain: !sawImage && !canvasGuess,
       reason: sawImage ? "background-image/gradient in stack: " + sawImage : canvasGuess,
+      // The ancestor that supplied the opaque colour (or <html>): anything
+      // painting inside it that is not on the text's own chain is a layer the
+      // walk above never saw.
+      owner: opaque ? node : document.documentElement,
     };
+  };
+
+  /**
+   * The walk above reads ancestors only. A positioned image, a veil, a video
+   * or a pseudo-element painting beneath the text is not an ancestor, so the
+   * walk reports the colour of whatever ancestor comes next - on one live
+   * page, white text over a dark photo came out as "1:1, white on white".
+   *
+   * This does not measure that layer. It detects that one exists, so the pair
+   * goes to `unverifiable` with the reason instead of `failures`. Reading what
+   * is actually painted is a separate change.
+   */
+  const MEDIA = /^(img|video|canvas|svg|picture|iframe|object|embed)$/i;
+  let _painters = null;
+  const painters = () => {
+    if (_painters) return _painters;
+    _painters = [];
+    for (const n of document.body.querySelectorAll("*")) {
+      const cs = getComputedStyle(n);
+      if (cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0") continue;
+      const bgc = parseColor(cs.backgroundColor);
+      const paints = MEDIA.test(n.tagName) || (cs.backgroundImage && cs.backgroundImage !== "none") || !bgc || bgc.a > 0;
+      if (!paints) continue;
+      const r = n.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      _painters.push({ n, r });
+    }
+    return _painters;
+  };
+  const nameOf = (n) => n.tagName.toLowerCase() + (n.classList && n.classList[0] ? "." + n.classList[0] : "");
+  const paintsPseudo = (n, which) => {
+    const s = getComputedStyle(n, which);
+    if (s.content === "none" || s.content === "normal") return false;
+    const c = parseColor(s.backgroundColor);
+    return (s.backgroundImage && s.backgroundImage !== "none") || !c || c.a > 0;
+  };
+  const hiddenLayer = (el, owner) => {
+    const t = el.getBoundingClientRect();
+    for (const { n, r } of painters()) {
+      if (n.contains(el) || el.contains(n) || !owner.contains(n)) continue;
+      if (r.right <= t.left || r.left >= t.right || r.bottom <= t.top || r.top >= t.bottom) continue;
+      return nameOf(n);
+    }
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+      if (paintsPseudo(n, "::before")) return nameOf(n) + "::before";
+      if (paintsPseudo(n, "::after")) return nameOf(n) + "::after";
+      if (n === owner) break;
+    }
+    return null;
   };
 
   const isLarge = (cs) => {
@@ -181,7 +234,7 @@
     }
   }
 
-  OUT.contrast = { checked: textNodes.length, measured: 0, unparseable: 0, unparseableBackground: 0, failures: [], unverifiable: [] };
+  OUT.contrast = { checked: textNodes.length, measured: 0, unparseable: 0, unparseableBackground: 0, backgroundNotEstablished: 0, failures: [], unverifiable: [] };
   for (const el of textNodes.slice(0, 400)) {
     const cs = getComputedStyle(el);
     const fg = parseColor(cs.color);
@@ -197,6 +250,14 @@
       continue;
     }
     OUT.contrast.measured++;
+    if (bg.certain) {
+      const layer = hiddenLayer(el, bg.owner);
+      if (layer) {
+        bg.certain = false;
+        bg.reason = "something that is not an ancestor paints under or over this text (" + layer + "); its background was not measured";
+        OUT.contrast.backgroundNotEstablished++;
+      }
+    }
     const fgSolid = fg.a < 1 ? over(fg, bg.color) : fg;
     const r = ratio(fgSolid, bg.color);
     const large = isLarge(cs);

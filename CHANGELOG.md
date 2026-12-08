@@ -16,13 +16,22 @@
     is white by default but **dark under a dark `color-scheme`** (CSS or
     `<meta>`). Those pairs are now `certain: false`, with the reason, so they
     land in `unverifiable` rather than `failures`.
+- **A pair whose background the probe could not establish is no longer a
+  failure.** The contrast check reads background colours from the text's
+  **ancestors**. A layer that is not an ancestor (a positioned photo, a veil,
+  an `<img>`, a `::before`/`::after`) is invisible to that walk, so white
+  text over a dark photo under a white ancestor further up reported `1:1`.
+  Any pair where such a layer overlaps the text, inside the element that
+  supplied the colour, now goes to `unverifiable` with the layer named, and
+  is counted in `contrast.backgroundNotEstablished`. A layer behind that
+  element is hidden by it and does not count.
 
 ### Known limitation
 
-- The contrast check reads background colours from the text's **ancestors**
-  only. An image or overlay painted beneath the text by a positioned element
-  that is not an ancestor is invisible to it, and white text over a dark
-  photo with a white ancestor further up reports `1:1`. Not fixed here.
+- That is a gate, not a measurement. The pairs it moves are not measured at
+  all, and a real failure over a decorative layer is moved along with the
+  invented ones. Measuring them needs reading what is painted, not walking
+  the DOM. Not done here.
 
 ## v1.0.0 — 2026-09-01
 
