@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **`probe-core.js` no longer measures contrast against a background it did
+  not read.** Two routes led to the same fabricated result, a confident
+  `1:1` "white on white" failure:
+  - A background colour the parser could not read was skipped as if it were
+    transparent, and the pair was composited against the next layer down, or
+    against an assumed white. It is now counted as `unparseable`, the rule the
+    foreground already had, with a new `unparseableBackground` count saying
+    which half it was.
+  - With no opaque background anywhere, the base is the browser canvas, which
+    is white by default but **dark under a dark `color-scheme`** (CSS or
+    `<meta>`). Those pairs are now `certain: false`, with the reason, so they
+    land in `unverifiable` rather than `failures`.
+
+### Known limitation
+
+- The contrast check reads background colours from the text's **ancestors**
+  only. An image or overlay painted beneath the text by a positioned element
+  that is not an ancestor is invisible to it, and white text over a dark
+  photo with a white ancestor further up reports `1:1`. Not fixed here.
+
 ## v1.0.0 — 2026-09-01
 
 First release. Eight probes, six reference documents, worked examples with real
