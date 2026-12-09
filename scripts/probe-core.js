@@ -235,6 +235,14 @@
   }
 
   OUT.contrast = { checked: textNodes.length, measured: 0, unparseable: 0, unparseableBackground: 0, backgroundNotEstablished: 0, failures: [], unverifiable: [] };
+  // Opt-in hand-off to paint-contrast.mjs, which measures from what is
+  // painted the pairs this walk cannot establish. The caller puts an empty
+  // array at window.__uxProbePaint before running this probe; the probe then
+  // fills it with those elements and leaves the lists uncapped, because the
+  // caller merges and caps after measuring. Without that array the probe
+  // touches nothing on the page, as before.
+  const PAINT = Array.isArray(window.__uxProbePaint) ? window.__uxProbePaint : null;
+  const notEstablished = [];
   for (const el of textNodes.slice(0, 400)) {
     const cs = getComputedStyle(el);
     const fg = parseColor(cs.color);
@@ -254,12 +262,11 @@
       const layer = hiddenLayer(el, bg.owner);
       if (layer) {
         bg.certain = false;
+        bg.notEstablished = true;
         bg.reason = "something that is not an ancestor paints under or over this text (" + layer + "); its background was not measured";
         OUT.contrast.backgroundNotEstablished++;
       }
     }
-    const fgSolid = fg.a < 1 ? over(fg, bg.color) : fg;
-    const r = ratio(fgSolid, bg.color);
     const large = isLarge(cs);
     const need = large ? 3 : 4.5;
     const row = {
@@ -268,10 +275,22 @@
       fontSize: cs.fontSize,
       fontWeight: cs.fontWeight,
       color: cs.color,
-      background: `rgb(${Math.round(bg.color.r)}, ${Math.round(bg.color.g)}, ${Math.round(bg.color.b)})`,
-      ratio: r,
       required: need,
     };
+    if (bg.notEstablished) {
+      // The walked colour is not this text's background, so neither it nor a
+      // ratio computed from it is reported: those were the invented numbers.
+      row.background = null;
+      row.ratio = null;
+      row.warning = bg.reason;
+      if (PAINT) { row.paint = PAINT.length; PAINT.push({ el, fg, need, row }); }
+      notEstablished.push(row);
+      continue;
+    }
+    const fgSolid = fg.a < 1 ? over(fg, bg.color) : fg;
+    const r = ratio(fgSolid, bg.color);
+    row.background = `rgb(${Math.round(bg.color.r)}, ${Math.round(bg.color.g)}, ${Math.round(bg.color.b)})`;
+    row.ratio = r;
     if (!bg.certain) {
       row.warning = bg.reason;
       if (r < need + 1.5) OUT.contrast.unverifiable.push(row);
@@ -279,9 +298,14 @@
       OUT.contrast.failures.push(row);
     }
   }
+  // Pairs the walk could not establish go after the uncertain ones, so they
+  // do not crowd them out of a capped list.
+  OUT.contrast.unverifiable.push(...notEstablished);
   OUT.contrast.failures.sort((a, b) => a.ratio - b.ratio);
-  OUT.contrast.failures = OUT.contrast.failures.slice(0, 25);
-  OUT.contrast.unverifiable = OUT.contrast.unverifiable.slice(0, 10);
+  if (!PAINT) {
+    OUT.contrast.failures = OUT.contrast.failures.slice(0, 25);
+    OUT.contrast.unverifiable = OUT.contrast.unverifiable.slice(0, 10);
+  }
 
   /* ---------- 2. tap targets (WCAG 2.2 SC 2.5.8, min 24x24) ---------- */
 
