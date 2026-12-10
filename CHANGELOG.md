@@ -49,10 +49,21 @@
     otherwise **unverifiable** with the range of ratios. A failure states the
     measured share ("68% of this text's letter pixels are below 4.5:1") and no
     mechanism.
+  - Settled versus animating. After scrolling, the pass waits until the
+    text's box, its effective opacity and its colour stop changing. A text
+    still fading, or still changing colour, is unverifiable; one that has
+    settled is measured at the colour it settled to, not the one the probe
+    read earlier.
+  - A text settled below full opacity is measured as painted: a third,
+    unaltered capture, compared with the background capture at the letter
+    pixels at least 90% as covered as the most-covered one. Not composited:
+    when the opacity also fades the background, the background capture is
+    already faded and compositing the text over it is wrong. The opacity is
+    recorded with the result.
   - Unverifiable, with the reason, whenever the mask cannot be trusted:
     anything other than the letters changed between the captures; an image
-    behind the text had not loaded; the text is drawn at reduced opacity, is
-    covered, or never shows in the mask colour; the background is too close
+    behind the text had not loaded within the wait (named); the text is
+    covered or never shows in the mask colour; the background is too close
     to magenta; the capture could not be taken (a web font that never loads).
   - Every threshold is in the exported `PAINT` object, and `METHOD` is one
     line a report can print.
@@ -61,8 +72,7 @@
 
 - `-webkit-background-clip: text` carries its own background image, so the
   probe marks it uncertain and never hands it over. A heavy `text-shadow` is
-  left in place and counts as background. The text colour is the probe's
-  reading of `color`, so a different `-webkit-text-fill-color` is not seen.
+  left in place and counts as background.
 - Pairs that cannot be captured stay unverifiable; nothing is estimated for
   them.
 
