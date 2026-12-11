@@ -25,13 +25,56 @@
   supplied the colour, now goes to `unverifiable` with the layer named, and
   is counted in `contrast.backgroundNotEstablished`. A layer behind that
   element is hidden by it and does not count.
+- **Such a pair no longer carries an invented number.** Its row has
+  `ratio: null` and `background: null`: the walked colour was not its
+  background, so neither it nor a ratio computed from it is reported.
 
-### Known limitation
+### Added
 
-- That is a gate, not a measurement. The pairs it moves are not measured at
-  all, and a real failure over a decorative layer is moved along with the
-  invented ones. Measuring them needs reading what is painted, not walking
-  the DOM. Not done here.
+- **`scripts/paint-contrast.mjs`: contrast measured from what the browser
+  paints**, for the pairs `probe-core.js` cannot establish. It needs a
+  Playwright page (a page cannot read its own pixels), so it is for automated
+  runs; pasted into a console, the probe still leaves those pairs
+  `unverifiable`, as before. Opt in by putting an empty array at
+  `window.__uxProbePaint` before running `probe-core.js`, then
+  `measurePainted(page)` and `mergePainted(contrast, result)`. Without that
+  array the probe touches nothing on the page.
+  - Per viewport: each text scrolled to the middle of the screen, fixed and
+    sticky layers as they paint there. Two PNG captures of the text and a
+    margin, its fill forced to magenta and then transparent; the difference
+    is the letter mask, the second capture is the background.
+  - Each letter pixel is compared with the text colour at the pair's own WCAG
+    threshold (3:1 large, 4.5:1 otherwise). **Failure** when at least 25% of
+    letter pixels fall below it, **pass** when at least 99% meet it,
+    otherwise **unverifiable** with the range of ratios. A failure states the
+    measured share ("68% of this text's letter pixels are below 4.5:1") and no
+    mechanism.
+  - Settled versus animating. After scrolling, the pass waits until the
+    text's box, its effective opacity and its colour stop changing. A text
+    still fading, or still changing colour, is unverifiable; one that has
+    settled is measured at the colour it settled to, not the one the probe
+    read earlier.
+  - A text settled below full opacity is measured as painted: a third,
+    unaltered capture, compared with the background capture at the letter
+    pixels at least 90% as covered as the most-covered one. Not composited:
+    when the opacity also fades the background, the background capture is
+    already faded and compositing the text over it is wrong. The opacity is
+    recorded with the result.
+  - Unverifiable, with the reason, whenever the mask cannot be trusted:
+    anything other than the letters changed between the captures; an image
+    behind the text had not loaded within the wait (named); the text is
+    covered or never shows in the mask colour; the background is too close
+    to magenta; the capture could not be taken (a web font that never loads).
+  - Every threshold is in the exported `PAINT` object, and `METHOD` is one
+    line a report can print.
+
+### Known limitations
+
+- `-webkit-background-clip: text` carries its own background image, so the
+  probe marks it uncertain and never hands it over. A heavy `text-shadow` is
+  left in place and counts as background.
+- Pairs that cannot be captured stay unverifiable; nothing is estimated for
+  them.
 
 ## v1.0.0 — 2026-09-01
 

@@ -113,6 +113,19 @@ javascript:(async()=>{const p=prompt('probe: core, heuristics, perception, rtl, 
 page, press Tab, then paste. `probe-parity.js` is run once per locale and the
 two outputs compared by hand.
 
+**Text over photos and overlays.** `probe-core.js` reads a text's background
+from its ancestors, so text over a positioned photo, a veil or a `::before`
+comes back `unverifiable` rather than guessed. Measuring those needs the
+rendered pixels, which a page cannot read about itself:
+`scripts/paint-contrast.mjs` does it from a Playwright page.
+
+```js
+import { measurePainted, mergePainted } from './scripts/paint-contrast.mjs';
+await page.evaluate(() => { window.__uxProbePaint = []; }); // opt in
+const core = JSON.parse(await page.evaluate(probeCoreSource));
+mergePainted(core.contrast, await measurePainted(page));
+```
+
 ### What you get without the skill
 
 The probes are the measurement layer. Run them yourself and you get the numbers,
@@ -348,6 +361,8 @@ ux-ui-audit/
 ├── SKILL.md                      audit method, pass order, report format
 ├── scripts/
 │   ├── probe-core.js             contrast, targets, names, structure, SEO, perf
+│   ├── paint-contrast.mjs        contrast from rendered pixels, behind photos and
+│   │                             overlays (needs Playwright; opt-in)
 │   ├── probe-heuristics.js       Hick, Fitts, design-system conformance,
 │   │                             interaction states, microcopy, hierarchy
 │   ├── probe-perception.js       Gestalt proximity/similarity, grid alignment,
